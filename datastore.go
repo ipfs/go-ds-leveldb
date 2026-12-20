@@ -151,11 +151,19 @@ func (a *accessor) Query(ctx context.Context, q dsq.Query) (dsq.Results, error) 
 		default:
 		}
 	}
+	var errored bool
 	r := dsq.ResultsFromIterator(q, dsq.Iterator{
 		Next: func() (dsq.Result, bool) {
 			a.closeLk.RLock()
 			defer a.closeLk.RUnlock()
+			if errored {
+				return dsq.Result{}, false
+			}
 			if !next() {
+				if err := i.Error(); err != nil {
+					errored = true
+					return dsq.Result{Error: err}, true
+				}
 				return dsq.Result{}, false
 			}
 			k := string(i.Key())
@@ -171,8 +179,9 @@ func (a *accessor) Query(ctx context.Context, q dsq.Query) (dsq.Results, error) 
 		Close: func() error {
 			a.closeLk.RLock()
 			defer a.closeLk.RUnlock()
+			err := i.Error()
 			i.Release()
-			return nil
+			return err
 		},
 	})
 	return dsq.NaiveQueryApply(qNaive, r), nil
