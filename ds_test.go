@@ -433,3 +433,28 @@ func TestSuite(t *testing.T) {
 	d := newDSMem(t)
 	dstest.SubtestAll(t, d)
 }
+
+func TestQueryClosedDBReturnsError(t *testing.T) {
+	ctx := t.Context()
+	d, err := NewDatastore("", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Put(ctx, ds.NewKey("/a/1"), []byte("v1")); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := d.Query(ctx, dsq.Query{Prefix: "/a"})
+	if err != nil {
+		// Returning an error directly from Query is also acceptable.
+		return
+	}
+	defer res.Close()
+	_, err = res.Rest()
+	if err == nil {
+		t.Fatal("expected error when querying a closed datastore, got nil")
+	}
+}
